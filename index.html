@@ -1,0 +1,424 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Segoe UI', sans-serif;
+  min-height: 100vh;
+  padding: 20px 10px 30px;
+  /* Padrão de azulejos em losango — como uma parede/chão de azulejos */
+  background-color: #0e2558;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Crect width='60' height='60' fill='%230e2558'/%3E%3Cpath d='M30,0 L60,30 L30,60 L0,30 Z' fill='none' stroke='%23234a9a' stroke-width='1.2'/%3E%3Ccircle cx='30' cy='30' r='2.5' fill='%23234a9a'/%3E%3Ccircle cx='0' cy='0' r='2' fill='%23234a9a'/%3E%3Ccircle cx='60' cy='0' r='2' fill='%23234a9a'/%3E%3Ccircle cx='0' cy='60' r='2' fill='%23234a9a'/%3E%3Ccircle cx='60' cy='60' r='2' fill='%23234a9a'/%3E%3C/svg%3E");
+  background-size: 60px 60px;
+}
+
+#game-container {
+  position: relative;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+/* ───── PAINEL DE AZULEJOS (parede) ───── */
+#wall-outer {
+  margin-bottom: 14px;
+  border-radius: 6px;
+  overflow: hidden;
+  /* Moldura de pedra/granito */
+  box-shadow:
+    0 0 0 6px #3d2808,
+    0 0 0 10px #6b4416,
+    0 0 0 12px #3d2808,
+    0 14px 40px rgba(0,0,0,0.65);
+  transition: box-shadow 0.6s;
+}
+#wall-outer.win-glow {
+  box-shadow:
+    0 0 0 6px #7a5a00,
+    0 0 0 10px #c8a030,
+    0 0 0 12px #7a5a00,
+    0 0 40px rgba(200,160,48,0.6),
+    0 14px 40px rgba(0,0,0,0.65);
+}
+
+/* Friso decorativo azul e branco — como o friso de separação nos painéis reais */
+.frieze {
+  height: 24px;
+  background-color: #c8d8ee;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24'%3E%3Crect width='48' height='24' fill='%23c8d8ee'/%3E%3Cpolygon points='12,3 20,12 12,21 4,12' fill='%231a52a8'/%3E%3Cpolygon points='36,3 44,12 36,21 28,12' fill='%231a52a8'/%3E%3Cline x1='0' y1='1' x2='48' y2='1' stroke='%231a52a8' stroke-width='1.5'/%3E%3Cline x1='0' y1='23' x2='48' y2='23' stroke='%231a52a8' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-size: 48px 24px;
+}
+
+/* Parede interior — onde os azulejos vão ser colocados */
+#wall-area {
+  background: linear-gradient(180deg, #ede0c4 0%, #e2d0a0 100%);
+  padding: 18px 14px;
+  /* Veias subtis de parede antiga */
+  background-image:
+    linear-gradient(180deg, #ede0c4 0%, #e2d0a0 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+}
+
+/* ───── SLOTS ───── */
+#slots-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.slot {
+  width: 88px; height: 88px;
+  border-radius: 3px;
+  background: rgba(14, 37, 88, 0.1);
+  border: 2px dashed rgba(107, 68, 22, 0.55);
+  box-shadow:
+    inset 0 3px 10px rgba(0,0,0,0.2),
+    inset 0 0 0 1px rgba(255,255,255,0.15);
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.slot.filled {
+  border: 2px solid #4caf50;
+  box-shadow: 0 0 12px rgba(76,175,80,0.45), inset 0 0 0 1px rgba(255,255,255,0.1);
+}
+.slot.pop { animation: slotPop 0.55s cubic-bezier(0.36,0.07,0.19,0.97); }
+@keyframes slotPop {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.11); }
+  70%  { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+
+/* ───── MESA DE TRABALHO (peças) ───── */
+#table-outer {
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 5px #3d2808,
+    0 0 0 8px #6b4416,
+    0 0 0 10px #3d2808,
+    0 6px 20px rgba(0,0,0,0.5);
+}
+
+#pieces-area {
+  /* Superfície quente, tipo bancada de artesão */
+  background-color: #f5e9d5;
+  background-image:
+    linear-gradient(rgba(160,120,60,0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(160,120,60,0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  padding: 14px 12px;
+  min-height: 115px;
+  display: flex; flex-wrap: wrap;
+  gap: 8px; justify-content: center; align-items: center;
+  position: relative;
+}
+
+/* ───── MEIAS-PEÇAS ───── */
+.half-piece {
+  cursor: pointer;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow:
+    0 3px 8px rgba(0,0,0,0.3),
+    0 1px 3px rgba(0,0,0,0.15),
+    inset 0 0 0 1px rgba(26,82,168,0.2);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.half-piece:hover {
+  transform: translateY(-5px) scale(1.07);
+  box-shadow: 0 8px 18px rgba(0,0,0,0.35), 0 2px 4px rgba(0,0,0,0.2);
+}
+.half-piece.selected {
+  outline: 3px solid #ff8c00;
+  outline-offset: 2px;
+  transform: translateY(-5px) scale(1.07);
+  box-shadow: 0 8px 18px rgba(0,0,0,0.35), 0 0 8px rgba(255,140,0,0.4);
+}
+
+/* ───── AZULEJO A VOAR ───── */
+.flying-tile {
+  position: absolute; z-index: 999;
+  border-radius: 3px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  transition:
+    left 0.65s cubic-bezier(0.25,0.46,0.45,0.94),
+    top  0.65s cubic-bezier(0.25,0.46,0.45,0.94),
+    transform 0.65s ease;
+  pointer-events: none;
+}
+
+/* ───── ERRO ───── */
+.wrong-shake { animation: shake 0.38s ease; }
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  20%     { transform: translateX(-6px); }
+  50%     { transform: translateX(6px); }
+  80%     { transform: translateX(-3px); }
+}
+
+/* ───── BOTÃO RECOMEÇAR ───── */
+.restart-btn {
+  display: block;
+  margin: 18px auto 0;
+  background: #6b4416;
+  color: white;
+  border: 3px solid #c8a030;
+  border-radius: 50%;
+  width: 52px; height: 52px;
+  font-size: 22px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  transition: transform 0.3s, box-shadow 0.15s;
+}
+.restart-btn:hover {
+  transform: scale(1.12) rotate(180deg);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+}
+</style>
+
+<div id="game-container">
+
+  <!-- Painel de parede com azulejos -->
+  <div id="wall-outer">
+    <div class="frieze"></div>
+    <div id="wall-area">
+      <div id="slots-row"></div>
+    </div>
+    <div class="frieze"></div>
+  </div>
+
+  <!-- Mesa de trabalho com as peças -->
+  <div id="table-outer">
+    <div id="pieces-area"></div>
+  </div>
+
+</div>
+
+<script>
+const DRAW=120, DH=60, DISP=88, DDH=44;
+const B='#1a52a8', W='#ffffff';
+
+const defs = [
+  // 1. Estrela de 8 pontas
+  { id:1, draw(c){
+    c.fillStyle=B;
+    c.beginPath(); c.moveTo(60,8); c.lineTo(112,60); c.lineTo(60,112); c.lineTo(8,60); c.closePath(); c.fill();
+    c.fillRect(20,20,80,80);
+    c.fillStyle=W; c.beginPath(); c.arc(60,60,22,0,Math.PI*2); c.fill();
+    c.fillStyle=B;
+    [[60,42],[60,78],[42,60],[78,60]].forEach(([x,y])=>{ c.beginPath(); c.arc(x,y,5,0,Math.PI*2); c.fill(); });
+    c.fillStyle=W; c.beginPath(); c.arc(60,60,7,0,Math.PI*2); c.fill();
+    c.fillStyle=B;
+    [[12,12],[108,12],[12,108],[108,108]].forEach(([x,y])=>{ c.beginPath(); c.arc(x,y,3.5,0,Math.PI*2); c.fill(); });
+  }},
+  // 2. Tulipa
+  { id:2, draw(c){
+    c.fillStyle=B;
+    c.fillRect(57,60,6,45);
+    c.beginPath(); c.moveTo(30,55); c.bezierCurveTo(30,20,50,15,60,40); c.bezierCurveTo(70,15,90,20,90,55); c.bezierCurveTo(80,65,40,65,30,55); c.closePath(); c.fill();
+    c.fillStyle=W;
+    c.beginPath(); c.moveTo(48,50); c.bezierCurveTo(50,26,70,26,72,50); c.bezierCurveTo(70,56,50,56,48,50); c.closePath(); c.fill();
+    c.fillStyle=B; c.fillRect(58,30,4,22);
+    c.beginPath(); c.moveTo(60,75); c.bezierCurveTo(40,80,25,85,15,105); c.bezierCurveTo(35,95,50,90,60,90); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(60,75); c.bezierCurveTo(80,80,95,85,105,105); c.bezierCurveTo(85,95,70,90,60,90); c.closePath(); c.fill();
+    c.beginPath(); c.arc(60,108,4,0,Math.PI*2); c.fill();
+  }},
+  // 3. Coração entrelaçado
+  { id:3, draw(c){
+    c.fillStyle=B;
+    c.beginPath(); c.moveTo(60,38); c.bezierCurveTo(60,22,32,12,22,36); c.bezierCurveTo(12,58,40,78,60,100); c.bezierCurveTo(80,78,108,58,98,36); c.bezierCurveTo(88,12,60,22,60,38); c.fill();
+    c.fillStyle=W;
+    c.beginPath(); c.moveTo(60,50); c.bezierCurveTo(60,40,42,35,35,47); c.bezierCurveTo(30,62,48,75,60,88); c.bezierCurveTo(72,75,90,62,85,47); c.bezierCurveTo(78,35,60,40,60,50); c.fill();
+    c.fillStyle=B;
+    c.beginPath(); c.moveTo(60,60); c.bezierCurveTo(60,55,50,50,46,58); c.bezierCurveTo(43,67,53,75,60,82); c.bezierCurveTo(67,75,77,67,74,58); c.bezierCurveTo(70,50,60,55,60,60); c.fill();
+    [[60,12,3],[60,108,4],[15,105,4],[105,105,4],[12,18,3],[108,18,3]].forEach(([x,y,r])=>{ c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill(); });
+  }},
+  // 4. Sol radiante
+  { id:4, draw(c){
+    c.fillStyle=B;
+    for(let i=0;i<4;i++){ c.save(); c.translate(60,60); c.rotate(i*Math.PI/2); c.beginPath(); c.moveTo(0,-10); c.lineTo(54,0); c.lineTo(0,10); c.closePath(); c.fill(); c.restore(); }
+    for(let i=0;i<4;i++){ c.save(); c.translate(60,60); c.rotate(i*Math.PI/2+Math.PI/4); c.beginPath(); c.moveTo(0,-6); c.lineTo(40,0); c.lineTo(0,6); c.closePath(); c.fill(); c.restore(); }
+    c.beginPath(); c.arc(60,60,24,0,Math.PI*2); c.fill();
+    c.fillStyle=W; c.beginPath(); c.arc(60,60,19,0,Math.PI*2); c.fill();
+    c.fillStyle=B;
+    c.beginPath(); c.arc(52,56,2.5,0,Math.PI*2); c.fill();
+    c.beginPath(); c.arc(68,56,2.5,0,Math.PI*2); c.fill();
+    c.strokeStyle=B; c.lineWidth=2;
+    c.beginPath(); c.arc(60,62,8,0.3,Math.PI-0.3); c.stroke();
+  }},
+  // 5. Lírio (fleur-de-lis)
+  { id:5, draw(c){
+    c.fillStyle=B;
+    c.beginPath(); c.moveTo(60,12); c.bezierCurveTo(48,28,48,50,54,60); c.lineTo(66,60); c.bezierCurveTo(72,50,72,28,60,12); c.fill();
+    c.beginPath(); c.moveTo(55,32); c.bezierCurveTo(20,28,14,56,30,65); c.bezierCurveTo(40,68,50,60,55,55); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(65,32); c.bezierCurveTo(100,28,106,56,90,65); c.bezierCurveTo(80,68,70,60,65,55); c.closePath(); c.fill();
+    c.fillRect(22,67,76,8);
+    c.beginPath(); c.moveTo(60,75); c.lineTo(42,105); c.lineTo(60,92); c.lineTo(78,105); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(22,75); c.lineTo(15,100); c.lineTo(32,92); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(98,75); c.lineTo(105,100); c.lineTo(88,92); c.closePath(); c.fill();
+    c.fillStyle=W; c.beginPath(); c.arc(60,35,4,0,Math.PI*2); c.fill();
+  }}
+];
+
+// 1 azulejo-armadilha: assimétrico, sem par
+const decoys = [
+  { id:'d1', draw(c){
+    c.strokeStyle=B; c.lineWidth=3;
+    c.beginPath();
+    let r=20, started=false;
+    for(let a=0; a<Math.PI*5; a+=0.1){
+      const x=28+r*Math.cos(a), y=60+r*Math.sin(a);
+      if(!started){ c.moveTo(x,y); started=true; } else c.lineTo(x,y);
+      r-=0.3;
+    }
+    c.stroke();
+    c.fillStyle=B;
+    [[45,18,4],[50,100,3],[8,30,3],[15,95,3]].forEach(([x,y,r])=>{ c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill(); });
+  }}
+];
+
+function makeHalf(def, side){
+  const cv=document.createElement('canvas');
+  cv.width=DH; cv.height=DRAW; cv.style.width=DDH+'px'; cv.style.height=DISP+'px';
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle=W; ctx.fillRect(0,0,DH,DRAW);
+  ctx.save(); ctx.beginPath(); ctx.rect(0,0,DH,DRAW); ctx.clip();
+  if(side==='right') ctx.translate(-DH,0);
+  def.draw(ctx); ctx.restore();
+  return cv;
+}
+
+function makeFull(def){
+  const cv=document.createElement('canvas');
+  cv.width=DRAW; cv.height=DRAW; cv.style.width=DISP+'px'; cv.style.height=DISP+'px';
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle=W; ctx.fillRect(0,0,DRAW,DRAW);
+  def.draw(ctx);
+  return cv;
+}
+
+function makeDecoy(decoy){
+  const cv=document.createElement('canvas');
+  cv.width=DH; cv.height=DRAW; cv.style.width=DDH+'px'; cv.style.height=DISP+'px';
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle=W; ctx.fillRect(0,0,DH,DRAW);
+  decoy.draw(ctx);
+  return cv;
+}
+
+let selected=null, score=0, nextSlot=0, gameEnded=false;
+
+function init(){
+  selected=null; score=0; nextSlot=0; gameEnded=false;
+  document.getElementById('wall-outer').classList.remove('win-glow');
+
+  const sr=document.getElementById('slots-row');
+  sr.innerHTML='';
+  defs.forEach((_,i)=>{
+    const s=document.createElement('div');
+    s.className='slot'; s.dataset.slot=i;
+    sr.appendChild(s);
+  });
+
+  const pa=document.getElementById('pieces-area');
+  pa.innerHTML='';
+  const pieces=[];
+
+  defs.forEach(def=>{
+    ['left','right'].forEach(side=>{
+      const div=document.createElement('div');
+      div.className=`half-piece ${side}`;
+      div.dataset.id=def.id; div.dataset.side=side; div.dataset.type='tile';
+      div.appendChild(makeHalf(def,side));
+      div.addEventListener('click',()=>onClick(div,{type:'tile',def}));
+      pieces.push(div);
+    });
+  });
+
+  decoys.forEach(decoy=>{
+    const div=document.createElement('div');
+    div.className='half-piece';
+    div.dataset.id=decoy.id; div.dataset.type='decoy';
+    div.appendChild(makeDecoy(decoy));
+    div.addEventListener('click',()=>onClick(div,{type:'decoy'}));
+    pieces.push(div);
+  });
+
+  pieces.sort(()=>Math.random()-0.5);
+  pieces.forEach(p=>pa.appendChild(p));
+}
+
+function onClick(div, payload){
+  if(gameEnded) return;
+  const id=div.dataset.id, side=div.dataset.side, type=div.dataset.type;
+
+  if(!selected){ selected={id,side,type,el:div}; div.classList.add('selected'); return; }
+  if(selected.el===div){ div.classList.remove('selected'); selected=null; return; }
+
+  const isMatch = selected.type==='tile' && type==='tile' && selected.id===id && selected.side!==side;
+
+  if(isMatch){
+    doMatch(payload.def, selected.el, div);
+    selected=null;
+  } else {
+    selected.el.classList.add('wrong-shake');
+    div.classList.add('wrong-shake');
+    const oldEl=selected.el;
+    setTimeout(()=>{ oldEl.classList.remove('wrong-shake','selected'); div.classList.remove('wrong-shake'); }, 400);
+    selected=null;
+  }
+}
+
+function doMatch(def, el1, el2){
+  const container=document.getElementById('game-container');
+  const cRect=container.getBoundingClientRect();
+  const r1=el1.getBoundingClientRect(), r2=el2.getBoundingClientRect();
+  const startX=((r1.left+r1.right)/2+(r2.left+r2.right)/2)/2-cRect.left-DISP/2;
+  const startY=((r1.top+r1.bottom)/2+(r2.top+r2.bottom)/2)/2-cRect.top-DISP/2;
+
+  const slot=document.querySelector(`.slot[data-slot="${nextSlot}"]`);
+  const sRect=slot.getBoundingClientRect();
+  const endX=sRect.left-cRect.left, endY=sRect.top-cRect.top;
+
+  el1.remove(); el2.remove();
+
+  const fly=document.createElement('div');
+  fly.className='flying-tile';
+  fly.style.cssText=`left:${startX}px;top:${startY}px;width:${DISP}px;height:${DISP}px;`;
+  fly.appendChild(makeFull(def));
+  container.appendChild(fly);
+
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    fly.style.left=endX+'px'; fly.style.top=endY+'px';
+    fly.style.transform='scale(1.08) rotate(3deg)';
+  }));
+
+  setTimeout(()=>{
+    fly.remove();
+    slot.innerHTML=''; slot.classList.add('filled');
+    slot.appendChild(makeFull(def));
+    slot.classList.add('pop');
+    setTimeout(()=>slot.classList.remove('pop'),600);
+    score++; nextSlot++;
+    if(score===defs.length) triggerWin();
+  }, 720);
+}
+
+function triggerWin(){
+  gameEnded=true;
+  document.querySelectorAll('.slot').forEach((slot,i)=>{
+    setTimeout(()=>{ slot.classList.add('pop'); setTimeout(()=>slot.classList.remove('pop'),600); }, i*140);
+  });
+  setTimeout(()=>{ document.getElementById('wall-outer').classList.add('win-glow'); }, 400);
+  setTimeout(()=>{
+    const btn=document.createElement('button');
+    btn.className='restart-btn'; btn.textContent='🔄';
+    btn.onclick=()=>{ btn.remove(); init(); };
+    document.getElementById('game-container').appendChild(btn);
+  }, 1000);
+}
+
+init();
+</script>
